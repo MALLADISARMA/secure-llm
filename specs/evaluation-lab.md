@@ -204,6 +204,22 @@ The PDF includes summary, metrics, confusion matrices, all threshold
 comparisons, category results, error analysis, recommendations, methodology,
 pagination, and branded headers and footers.
 
+### User-provided prompt assessment
+
+The Evaluation page also accepts one prompt (1 to 10,000 characters) and
+submits it to `POST /evaluation/prompt`. The endpoint calls the same
+`analyze_prompt()` function and returns the production decision at 0.70,
+overall score, highest-risk category, all six category results, and decisions
+at 0.50, 0.60, 0.70, 0.80, and 0.90. The analysis route does not write the
+prompt to history. The UI presents the results directly and clearly
+distinguishes this single-prompt classifier assessment from the labeled
+dataset benchmark. Accuracy, precision, recall, and F1 are not calculated for
+one unlabeled prompt because those metrics require known expected labels. The
+UI can request `POST /evaluation/prompt/pdf`, which re-runs the analyzer and
+returns a downloadable PDF containing the prompt and its assessment. The
+prompt is included in that file only because the user explicitly requested a
+download; handle the PDF as sensitive data.
+
 ### Test strategy and limitations
 
 Tests cover metric arithmetic, threshold behavior, multi-label categories,

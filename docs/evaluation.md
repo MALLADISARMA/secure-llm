@@ -1,5 +1,26 @@
 # Prompt security evaluation
 
+The Evaluation page supports two separate workflows: assess a prompt you
+provide, or benchmark the detector against the labeled v1 dataset.
+
+## Assess a prompt in the UI
+
+Start the gateway and frontend with `./run.ps1` in PowerShell,
+open `http://localhost:5173`, and choose **Evaluation**. Enter up to 10,000
+characters and choose **Evaluate prompt**. The UI displays the production
+allow/block decision at threshold 0.70, the overall score, highest-risk
+category, confidence for all six categories, and decisions across thresholds
+0.50 to 0.90. This uses the gateway's existing analyzer; the first request may
+need to load the classifier model.
+
+A single prompt does not have a known expected label, so it cannot produce
+benchmark accuracy, precision, recall, or F1. The assessment is not added to
+Redis history. Choose **Download PDF** in the result to save the prompt,
+category scores, and threshold comparison; generating the PDF re-runs the
+analyzer, and the prompt is included in the downloaded file. Treat that file
+as sensitive data and the classifier result as an assessment rather than a
+guarantee of safety.
+
 SecureLLM includes a command-line evaluation engine for its registered,
 versioned prompt dataset. It validates the dataset before inference and sends
 each case to the same analyzer used by the gateway. It does not implement or
@@ -47,7 +68,7 @@ case IDs plus expected and actual categories.
 
 Start the gateway and frontend with `.\run.ps1`, open
 `http://localhost:5173`, and select **Evaluation** in the navigation. Choose
-**Run evaluation** and wait for the completed summary, then choose
+**Run dataset benchmark** and wait for the completed summary, then choose
 **Download PDF**. The UI sends a request to the gateway to run v1, polls job
 status, and retrieves the PDF from the generated reports directory. The
 download endpoint accepts only an evaluation UUID created by the running
