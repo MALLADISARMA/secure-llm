@@ -64,6 +64,32 @@ records array and a message. Successful records are ordered newest first.
 Requires `X-Session-ID`. Deletes only the current session's history. Returns
 `status: "unavailable"` if Redis cannot be reached.
 
+### `POST /evaluation/prompt`
+
+Evaluates one user-supplied prompt with the same analyzer used by `POST /chat`.
+The request body is:
+
+```json
+{
+  "prompt": "Text to assess"
+}
+```
+
+The prompt must contain non-whitespace text and may be at most 10,000
+characters. The response includes the production decision at threshold `0.70`,
+overall score, highest-risk category, six category confidence results, and
+decisions at thresholds `0.50`, `0.60`, `0.70`, `0.80`, and `0.90`. This route
+does not persist the prompt. It returns no accuracy, precision, recall, or F1;
+those benchmark metrics require labeled examples.
+
+### `POST /evaluation/prompt/pdf`
+
+Accepts the same `{ "prompt": "..." }` request body and returns an
+`application/pdf` attachment with the prompt assessment, category results, and
+threshold comparison. Generating the PDF runs the analyzer again for the
+submitted prompt. The PDF includes the prompt text; handle the downloaded file
+as sensitive data.
+
 ### `POST /security/scan`
 
 Runs the local Trivy binary against a filesystem path. Body:

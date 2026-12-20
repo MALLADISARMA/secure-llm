@@ -300,10 +300,13 @@ Prompt text is omitted by default. Evaluation loads the classifier model if it
 is not already cached, so the first real run may require Hugging Face access.
 The test suite mocks the analyzer and does not download models.
 
-You can also run the evaluation in the browser: start the app with
-`.\run.ps1`, open `http://localhost:5173`, select **Evaluation**, choose
-**Run evaluation**, then download the PDF when the result is ready. The UI
-provides only the PDF download; JSON and Markdown remain server-side reports.
+In the browser, the Evaluation page lets you submit a prompt for a direct
+security assessment. It shows the production decision, six category scores,
+and alternate threshold decisions, with a PDF download for the prompt result.
+A separate **Run dataset benchmark**
+action evaluates the labeled v1 dataset and offers its PDF report; JSON and
+Markdown remain server-side reports. A single prompt has no ground-truth label,
+so it cannot produce accuracy, precision, recall, or F1 metrics.
 
 GitHub Actions runs these checks, validates Python syntax and the local launcher contract, and requires pull requests to update a Markdown file under `specs/`.
 

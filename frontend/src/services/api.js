@@ -107,6 +107,40 @@ export async function startSecurityEvaluation() {
   );
 }
 
+export async function evaluatePrompt(prompt) {
+  return requestJson(
+    `${API_GATEWAY_URL}/evaluation/prompt`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+    },
+    "API Gateway"
+  );
+}
+
+export async function downloadPromptEvaluationPdf(prompt) {
+  let response;
+  try {
+    response = await fetch(`${API_GATEWAY_URL}/evaluation/prompt/pdf`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt }),
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("Cannot reach the API Gateway. Check that it is running.");
+    }
+    throw error;
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "Could not generate the prompt assessment PDF.");
+  }
+  return response.blob();
+}
+
 export async function getSecurityEvaluationStatus(reportId) {
   return requestJson(
     `${API_GATEWAY_URL}/evaluation/${encodeURIComponent(reportId)}`,
