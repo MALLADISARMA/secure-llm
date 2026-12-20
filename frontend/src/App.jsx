@@ -9,6 +9,7 @@ import Navbar from "./components/Navbar";
 import Dashboard from "./pages/DashBoard";
 import Analyzer from "./pages/Analyzer";
 import History from "./pages/History";
+import Evaluation from "./pages/Evaluation";
 
 export default function App() {
   return (
@@ -33,6 +34,11 @@ export default function App() {
           <Route
             path="/history"
             element={<History />}
+          />
+
+          <Route
+            path="/evaluation"
+            element={<Evaluation />}
           />
 
         </Routes>

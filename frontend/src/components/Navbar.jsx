@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   ScanSearch,
   History,
+  FileSearch,
 } from "lucide-react";
 
 const navigation = [
@@ -21,6 +22,11 @@ const navigation = [
     name: "History",
     path: "/history",
     icon: History,
+  },
+  {
+    name: "Evaluation",
+    path: "/evaluation",
+    icon: FileSearch,
   },
 ];
 

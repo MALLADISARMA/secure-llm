@@ -3,8 +3,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.models import ChatRequest, ChatResponse
 from app.serviecs.ollama_service import generate_response
+import os
+from fi_instrumentation import register
+from fi_instrumentation.fi_types import ProjectType
 
-
+tracer_provider = register(
+    project_name="secure-llm",
+    project_type=ProjectType.OBSERVE,
+)
+tracer = tracer_provider.get_tracer("secure-llm.ollama")
 app = FastAPI(
     title="SecureLLM Local LLM Service",
     version="1.0.0"
@@ -41,11 +48,16 @@ def health():
 def generate(request: ChatRequest):
 
     try:
-        response = generate_response(request.message)
+        with tracer.start_as_current_span("ollama.generate") as span:
+            span.set_attribute("llm.provider", "ollama")
+            span.set_attribute(
+                "llm.model", os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+            )
+            response = generate_response(request.message)
 
-        return ChatResponse(
-            response=response
-        )
+        tracer_provider.force_flush()
+
+        return ChatResponse(response=response)
 
     except Exception as e:
         raise HTTPException(

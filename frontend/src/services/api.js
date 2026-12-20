@@ -95,6 +95,46 @@ export async function clearHistory() {
   );
 }
 
+export async function startSecurityEvaluation() {
+  return requestJson(
+    `${API_GATEWAY_URL}/evaluation`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ version: "v1" }),
+    },
+    "API Gateway"
+  );
+}
+
+export async function getSecurityEvaluationStatus(reportId) {
+  return requestJson(
+    `${API_GATEWAY_URL}/evaluation/${encodeURIComponent(reportId)}`,
+    {},
+    "API Gateway"
+  );
+}
+
+export async function downloadSecurityEvaluationPdf(reportId) {
+  let response;
+  try {
+    response = await fetch(
+      `${API_GATEWAY_URL}/evaluation/${encodeURIComponent(reportId)}/pdf`
+    );
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error("Cannot reach the API Gateway. Check that it is running.");
+    }
+    throw error;
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "The evaluation PDF is not available.");
+  }
+  return response.blob();
+}
+
 
 /*
  * Generate an LLM response using the local Ollama/Qwen service

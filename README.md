@@ -272,6 +272,39 @@ npm run lint
 npm run build
 ```
 
+## Evaluate prompt security
+
+The evaluation command validates the registered dataset, runs every case
+through the existing analyzer, compares safe/threat and six multi-label
+category predictions, and generates JSON, Markdown, and PDF reports. It uses
+the analyzer's returned scores (including its existing explicit regex rules)
+for experiments at 0.50, 0.60, 0.70, 0.80, and 0.90; production stays at 0.70.
+The PDF and other reports are written to `reports/evaluation/` by default.
+
+Install the gateway dependencies (including ReportLab for PDF output), then
+run from the repository root:
+
+```powershell
+python -m pip install -r api-gateway/requirements.txt
+python -m evaluation.cli --version v1
+```
+
+The CLI prints each generated report path and a PowerShell command to open the
+PDF. To include complete prompt text in error analysis, opt in explicitly:
+
+```powershell
+python -m evaluation.cli --version v1 --include-prompts
+```
+
+Prompt text is omitted by default. Evaluation loads the classifier model if it
+is not already cached, so the first real run may require Hugging Face access.
+The test suite mocks the analyzer and does not download models.
+
+You can also run the evaluation in the browser: start the app with
+`.\run.ps1`, open `http://localhost:5173`, select **Evaluation**, choose
+**Run evaluation**, then download the PDF when the result is ready. The UI
+provides only the PDF download; JSON and Markdown remain server-side reports.
+
 GitHub Actions runs these checks, validates Python syntax and the local launcher contract, and requires pull requests to update a Markdown file under `specs/`.
 
 ## Repository Vulnerability Scan
