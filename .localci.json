@@ -5,5 +5,15 @@
         "stop_on_failure": true,
         "default_timeout": 300
     },
-    "stages": []
+    "stages": [
+        {
+            "name": "Tests",
+            "command": ["python", "-m", "pytest"]
+        },
+        {
+            "name": "Compile Check",
+            "command": ["python", "-m", "compileall", "."],
+            "timeout": 120
+        }
+    ]
 }

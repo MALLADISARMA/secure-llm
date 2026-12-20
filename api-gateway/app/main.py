@@ -1,13 +1,20 @@
 
 import os
+from pathlib import Path
+import threading
+import uuid
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.history import HistoryService
 from app.security.analyzer import analyze_prompt
 from app.security.vulnerability.services import VulnerabilityService
+from evaluation.config import DEFAULT_DATASET_VERSION, REGISTERED_DATASETS
+from evaluation.reports import write_reports
+from evaluation.runner import evaluate_dataset
 
 
 app = FastAPI(
@@ -30,6 +37,10 @@ history_service = HistoryService(
 )
 
 vulnerability_service = VulnerabilityService()
+evaluation_reports_dir = Path(__file__).resolve().parents[2] / "reports" / "evaluation"
+evaluation_jobs: dict[str, dict] = {}
+evaluation_jobs_lock = threading.Lock()
+active_evaluation_id: str | None = None
 
 
 class ChatRequest(BaseModel):
@@ -38,6 +49,37 @@ class ChatRequest(BaseModel):
 
 class VulnerabilityScanRequest(BaseModel):
     path: str = Field(..., min_length=1)
+
+
+class EvaluationRequest(BaseModel):
+    version: str = Field(default=DEFAULT_DATASET_VERSION, min_length=1, max_length=32)
+
+
+def run_evaluation_job(report_id: str, version: str) -> None:
+    global active_evaluation_id
+    with evaluation_jobs_lock:
+        evaluation_jobs[report_id]["status"] = "running"
+    try:
+        result = evaluate_dataset(version, include_prompts=False)
+        paths = write_reports(result, evaluation_reports_dir)
+        pdf_path = Path(paths["pdf"]).resolve()
+        reports_root = evaluation_reports_dir.resolve()
+        if pdf_path.parent != reports_root or not pdf_path.is_file():
+            raise RuntimeError("Generated PDF is outside the evaluation reports directory")
+        with evaluation_jobs_lock:
+            evaluation_jobs[report_id].update(
+                status="completed",
+                pdf_path=pdf_path,
+                summary=result["production"]["overall"],
+                dataset_counts=result["dataset_counts"],
+            )
+    except Exception as error:
+        with evaluation_jobs_lock:
+            evaluation_jobs[report_id].update(status="failed", error=str(error))
+    finally:
+        with evaluation_jobs_lock:
+            if active_evaluation_id == report_id:
+                active_evaluation_id = None
 
 
 def get_session_id(x_session_id: str | None) -> str:
@@ -156,6 +198,59 @@ def clear_history(x_session_id: str | None = Header(default=None)):
         "status": "success",
         "message": "History cleared successfully",
     }
+
+
+@app.post("/evaluation", status_code=202)
+def start_evaluation(request: EvaluationRequest, background_tasks: BackgroundTasks):
+    global active_evaluation_id
+    if request.version not in REGISTERED_DATASETS:
+        raise HTTPException(status_code=422, detail="Unknown evaluation dataset version")
+    with evaluation_jobs_lock:
+        if active_evaluation_id is not None:
+            raise HTTPException(status_code=409, detail="An evaluation is already running")
+        report_id = str(uuid.uuid4())
+        active_evaluation_id = report_id
+        evaluation_jobs[report_id] = {"status": "queued"}
+    background_tasks.add_task(run_evaluation_job, report_id, request.version)
+    return {"report_id": report_id, "status": "queued"}
+
+
+@app.get("/evaluation/{report_id}")
+def get_evaluation_status(report_id: str):
+    try:
+        normalized_id = str(uuid.UUID(report_id))
+    except (ValueError, AttributeError) as error:
+        raise HTTPException(status_code=404, detail="Evaluation report not found") from error
+    with evaluation_jobs_lock:
+        job = evaluation_jobs.get(normalized_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Evaluation report not found")
+        response = {key: value for key, value in job.items() if key != "pdf_path"}
+    response["report_id"] = normalized_id
+    return response
+
+
+@app.get("/evaluation/{report_id}/pdf")
+def download_evaluation_pdf(report_id: str):
+    try:
+        normalized_id = str(uuid.UUID(report_id))
+    except (ValueError, AttributeError) as error:
+        raise HTTPException(status_code=404, detail="Evaluation report not found") from error
+    with evaluation_jobs_lock:
+        job = evaluation_jobs.get(normalized_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Evaluation report not found")
+        if job["status"] != "completed":
+            raise HTTPException(status_code=409, detail="Evaluation PDF is not ready")
+        pdf_path = job.get("pdf_path")
+    reports_root = evaluation_reports_dir.resolve()
+    if pdf_path is None or pdf_path.resolve().parent != reports_root or not pdf_path.is_file():
+        raise HTTPException(status_code=404, detail="Evaluation PDF not found")
+    return FileResponse(
+        path=pdf_path,
+        media_type="application/pdf",
+        filename=f"securellm-evaluation-{normalized_id}.pdf",
+    )
 
 
 @app.post(

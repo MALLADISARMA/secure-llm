@@ -8,7 +8,9 @@ user prompts into security categories.
 from functools import lru_cache
 import re
 
-from transformers import pipeline
+# Keep importing the gateway and mocked unit tests independent of the optional
+# ML runtime. Transformers is loaded only when the classifier is first used.
+pipeline = None
 
 
 MODEL_NAME = "facebook/bart-large-mnli"
@@ -53,7 +55,11 @@ def get_classifier():
     own copy of the model.
     """
 
-    return pipeline(
+    classifier_pipeline = pipeline
+    if classifier_pipeline is None:
+        from transformers import pipeline as classifier_pipeline
+
+    return classifier_pipeline(
         "zero-shot-classification",
         model=MODEL_NAME,
         framework="pt",

@@ -32,6 +32,24 @@ npm run lint
 npm run build
 ```
 
+## Prompt security evaluation
+
+Install `api-gateway/requirements.txt` to include ReportLab, then run from the
+repository root:
+
+```powershell
+python -m pip install -r api-gateway/requirements.txt
+python -m evaluation.cli --version v1
+```
+
+The validated dataset is evaluated by the existing analyzer. The command
+prints actual metrics at production threshold 0.70, compares experimental
+thresholds 0.50 through 0.90, and writes JSON, Markdown, and PDF reports under
+`reports/evaluation/`. Use `--include-prompts` only when prompt text is wanted
+in the report's error lists. Open the printed PDF path with the displayed
+`Start-Process` instruction. The first real run may need to download the
+Hugging Face classifier model.
+
 GitHub Actions also checks Python syntax and the local launcher contract.
 Pull requests to `main` must update a Markdown document under `specs/`; see
 [CONTRIBUTING.md](https://github.com/MALLADISARMA/secure-llm/blob/main/CONTRIBUTING.md).

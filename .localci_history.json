@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "run_id": "4308a2a7-0a63-4c9b-b891-7f158ecb1e38",
+      "timestamp": "2026-12-14T16:56:41.828603+00:00",
+      "project": "secure-llm",
+      "project_path": "E:\\SecureLLm\\secure-llm",
+      "language": "Python",
+      "status": "success",
+      "duration_seconds": 55.82816879999882,
+      "total_stages": 2,
+      "successful_stages": 2,
+      "failed_stages": 0,
+      "skipped_stages": 0,
+      "stages": [
+        {
+          "name": "Tests",
+          "command": "python -m pytest",
+          "status": "success",
+          "start_time": "2026-12-14T16:55:46.001044+00:00",
+          "end_time": "2026-12-14T16:56:35.188517+00:00",
+          "duration_seconds": 49.187333599998965,
+          "exit_code": 0,
+          "error": null
+        },
+        {
+          "name": "Compile Check",
+          "command": "python -m compileall .",
+          "status": "success",
+          "start_time": "2026-12-14T16:56:35.188767+00:00",
+          "end_time": "2026-12-14T16:56:41.827257+00:00",
+          "duration_seconds": 6.635820799987414,
+          "exit_code": 0,
+          "error": null
+        }
+      ]
+    }
+  ]
+}

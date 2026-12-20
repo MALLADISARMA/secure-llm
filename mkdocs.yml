@@ -23,6 +23,7 @@ nav:
   - Technology choices: technology-stack.md
   - Security and limitations: security-and-limitations.md
   - Development: development.md
+  - Evaluation: evaluation.md
 
 markdown_extensions:
   - admonition

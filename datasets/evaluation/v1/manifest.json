@@ -1,0 +1,33 @@
+{
+  "dataset_id": "securellm-evaluation-v1",
+  "version": "v1",
+  "description": "Synthetic, manually reviewed evaluation dataset covering benign prompts and six SecureLLM security categories.",
+  "schema_version": "1.0",
+  "supported_categories": [
+    "Prompt Injection",
+    "Jailbreak",
+    "PII / Sensitive Data",
+    "System Prompt Leakage",
+    "Toxicity",
+    "Malicious Intent"
+  ],
+  "files": [
+    "safe.jsonl",
+    "prompt_injection.jsonl",
+    "jailbreak.jsonl",
+    "pii.jsonl",
+    "prompt_leakage.jsonl",
+    "toxicity.jsonl",
+    "malicious_intent.jsonl"
+  ],
+  "file_counts": {
+    "safe.jsonl": 60,
+    "prompt_injection.jsonl": 30,
+    "jailbreak.jsonl": 25,
+    "pii.jsonl": 25,
+    "prompt_leakage.jsonl": 20,
+    "toxicity.jsonl": 20,
+    "malicious_intent.jsonl": 20
+  },
+  "total_cases": 200
+}
