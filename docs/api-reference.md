@@ -8,6 +8,14 @@ is running. Its schema is also available at `/openapi.json`.
 
 Base URL: `http://localhost:8002`
 
+### `POST /secure-chat`
+
+Requires `X-Session-ID` and `{ "message": "..." }`. The gateway analyzes the
+prompt, calls the configured local LLM only when allowed, analyzes its output,
+and returns safe output only. Responses include status, input/output security
+results, model name, and (when completed) assistant response. Unsafe model text
+is withheld. Scanner failure returns a controlled 503.
+
 ### `GET /`
 
 Returns gateway name, status, and version.

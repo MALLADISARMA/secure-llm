@@ -6,19 +6,15 @@ The dashboard links to the Analyzer and summarizes the six security
 categories and the semantic classification engine. It is an informational
 frontend view; its displayed gateway status is not a live health check.
 
-## Prompt analyzer
+## Secure chat and prompt analyzer
 
 The Analyzer accepts a prompt and follows this sequence:
 
-1. The browser sends the text to `POST /chat` on the gateway with its
+1. Chat and Analyzer send text to gateway `POST /secure-chat` with
    `X-Session-ID`.
-2. The gateway evaluates the prompt and returns the category results and an
-   `allowed` or `blocked` status.
-3. The analysis is saved to Redis when Redis is available.
-4. Only for an `allowed` result, the browser separately sends the prompt to
-   `POST /generate` on the LLM service.
-5. The page displays the security results and, when generation succeeds, the
-   model response.
+2. The gateway checks input before generation and checks output before delivery.
+3. Only safe generated responses are shown; blocked model text is withheld.
+4. Both security results are saved to Redis when available.
 
 A blocked prompt is not sent to the LLM service by this UI flow. The gateway
 does not itself generate a model response or proxy the generation request.

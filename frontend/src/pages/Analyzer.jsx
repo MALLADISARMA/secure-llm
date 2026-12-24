@@ -4,8 +4,7 @@ import PromptEditor from "../components/PromptEditor";
 import AnalysisResult from "../components/AnalysisResult";
 
 import {
-  analyzePrompt,
-  generateLLMResponse
+  secureChat
 } from "../services/api";
 
 export default function Analyzer() {
@@ -31,18 +30,10 @@ export default function Analyzer() {
       setLlmResponse("");
 
       // Step 1: Security analysis
-      const analysisResponse =
-        await analyzePrompt(prompt);
-
-      setResult(analysisResponse.analysis);
-
-      if (analysisResponse.status !== "allowed") {
-        return;
-      }
-
-      const llmData = await generateLLMResponse(prompt);
-
-      setLlmResponse(llmData.response);
+      const chatResponse = await secureChat(prompt);
+      setResult(chatResponse.input_security);
+      if (chatResponse.status === "completed") setLlmResponse(chatResponse.assistant_response);
+      else if (chatResponse.status === "blocked") setError(`Blocked at ${chatResponse.stage}: ${chatResponse.reason}`);
 
     } catch (error) {
 

@@ -12,22 +12,20 @@
 | Model runtime | Ollama (optional) | Runs `qwen2.5:1.5b` by default |
 | Repository scan | GitHub Actions and Trivy | Scheduled/manual dependency and filesystem vulnerability scan |
 
-## Prompt flow
+## Secure chat flow
 
 1. The frontend creates or reuses a random session ID in browser
    `localStorage`.
-2. It submits the prompt and ID to the gateway's `/chat` endpoint.
-3. The gateway validates the ID, runs `analyze_prompt`, and evaluates the
-   threshold policy.
-4. It attempts to save the prompt and analysis to the session's Redis list.
-   Redis is optional for analysis.
-5. The gateway returns `allowed` or `blocked` plus the analysis.
-6. If allowed, the frontend makes a separate request to the LLM service. That
-   service sends a non-streaming request to Ollama and returns its response.
+2. It submits the prompt and ID to gateway `/secure-chat`.
+3. The gateway analyzes input and blocks unsafe input before calling the LLM.
+4. Allowed prompts go to the existing LLM service, which calls local Ollama.
+5. The gateway analyzes model output and returns only safe output.
+6. The gateway records status and both analyses in session history when Redis
+   is available. Redis remains optional.
 
-The browser-to-LLM request is separate from the browser-to-gateway request.
-The gateway decision governs the supplied UI flow; it is not an enforcement
-proxy for other clients or direct access to the LLM service.
+The browser communicates only with the gateway for generation. The session
+header scopes history and is not authentication; keep these local services on a
+trusted machine/network.
 
 ## History flow
 
@@ -48,7 +46,8 @@ SARIF. The browser does not call either scan flow.
 
 - Frontend: `http://localhost:5173`
 - Gateway: `http://localhost:8002`; interactive OpenAPI docs at `/docs`
-- LLM service: `http://localhost:8001`; health check at `/health`
+- LLM service: internal to the Compose network; `http://localhost:8001` only
+  when started separately for local development
 - Ollama: `http://localhost:11434` by default
 - Redis: `localhost:6379` by default
 

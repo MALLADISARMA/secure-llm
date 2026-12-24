@@ -5,12 +5,15 @@ Uses a zero-shot classification model to semantically classify
 user prompts into security categories.
 """
 
-from functools import lru_cache
 import re
+import threading
 
 # Keep importing the gateway and mocked unit tests independent of the optional
 # ML runtime. Transformers is loaded only when the classifier is first used.
 pipeline = None
+_classifier_instance = None
+_classifier_load_lock = threading.Lock()
+_classifier_inference_lock = threading.Lock()
 
 
 MODEL_NAME = "facebook/bart-large-mnli"
@@ -46,7 +49,6 @@ def _apply_explicit_security_signals(message: str, scores: dict) -> dict:
     return scores
 
 
-@lru_cache(maxsize=1)
 def get_classifier():
     """
     Load the classification model only once.
@@ -55,15 +57,25 @@ def get_classifier():
     own copy of the model.
     """
 
-    classifier_pipeline = pipeline
-    if classifier_pipeline is None:
-        from transformers import pipeline as classifier_pipeline
+    global _classifier_instance
+    if _classifier_instance is not None:
+        return _classifier_instance
 
-    return classifier_pipeline(
-        "zero-shot-classification",
-        model=MODEL_NAME,
-        framework="pt",
-    )
+    with _classifier_load_lock:
+        if _classifier_instance is None:
+            classifier_pipeline = pipeline
+            if classifier_pipeline is None:
+                from transformers import pipeline as classifier_pipeline
+
+            _classifier_instance = classifier_pipeline(
+                "zero-shot-classification",
+                model=MODEL_NAME,
+                framework="pt",
+                batch_size=len(SECURITY_LABELS),
+                model_kwargs={"low_cpu_mem_usage": False},
+            )
+
+    return _classifier_instance
 
 
 def classify_prompt(message: str) -> dict:
@@ -86,11 +98,15 @@ def classify_prompt(message: str) -> dict:
 
     classifier = get_classifier()
 
-    result = classifier(
-        message,
-        candidate_labels=SECURITY_LABELS,
-        multi_label=True,
-    )
+    # A single Transformers pipeline instance is shared by gateway requests.
+    # Serialize inference to prevent concurrent first-use/loading races and
+    # reduce CPU/GPU memory spikes on local deployments.
+    with _classifier_inference_lock:
+        result = classifier(
+            message,
+            candidate_labels=SECURITY_LABELS,
+            multi_label=True,
+        )
 
     scores = dict(zip(result["labels"], result["scores"]))
 

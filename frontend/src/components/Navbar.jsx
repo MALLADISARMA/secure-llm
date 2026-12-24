@@ -5,9 +5,11 @@ import {
   ScanSearch,
   History,
   FileSearch,
+  MessageCircle,
 } from "lucide-react";
 
 const navigation = [
+  { name: "Chat", path: "/chat", icon: MessageCircle },
   {
     name: "Dashboard",
     path: "/",
