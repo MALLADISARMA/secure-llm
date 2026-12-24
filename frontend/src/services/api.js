@@ -1,6 +1,5 @@
 const API_GATEWAY_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8002";
-const LLM_SERVICE_URL = "http://localhost:8001";
 const SESSION_STORAGE_KEY = "securellm_session_id";
 
 function createSessionId() {
@@ -24,10 +23,10 @@ export function getSessionId() {
   return sessionId;
 }
 
-function gatewayHeaders() {
+function gatewayHeaders(sessionId = getSessionId()) {
   return {
     "Content-Type": "application/json",
-    "X-Session-ID": getSessionId(),
+    "X-Session-ID": sessionId,
   };
 }
 
@@ -76,12 +75,50 @@ export async function analyzePrompt(prompt) {
   );
 }
 
-export async function getHistory() {
+export async function secureChat(message) {
+  return requestJson(`${API_GATEWAY_URL}/secure-chat`, {
+    method: "POST",
+    headers: gatewayHeaders(),
+    body: JSON.stringify({ message }),
+  }, "API Gateway");
+}
+
+export async function getHistory(sessionId = getSessionId()) {
   return requestJson(
     `${API_GATEWAY_URL}/history`,
-    { headers: gatewayHeaders() },
+    { headers: gatewayHeaders(sessionId) },
     "API Gateway"
   );
+}
+
+const SESSION_LIST_KEY = "securellm_sessions";
+export function getKnownSessions() {
+  const current = getSessionId();
+  let sessions = [];
+  try { sessions = JSON.parse(localStorage.getItem(SESSION_LIST_KEY) || "[]"); } catch { sessions = []; }
+  if (!sessions.some((item) => item.id === current)) {
+    sessions.unshift({ id: current, title: "New conversation" });
+    localStorage.setItem(SESSION_LIST_KEY, JSON.stringify(sessions));
+  }
+  return sessions;
+}
+
+export function setSessionTitle(sessionId, title) {
+  const sessions = getKnownSessions().map((item) => item.id === sessionId ? { ...item, title: title.slice(0, 48) } : item);
+  localStorage.setItem(SESSION_LIST_KEY, JSON.stringify(sessions));
+}
+
+export function startNewSession() {
+  const id = createSessionId();
+  const sessions = getKnownSessions();
+  localStorage.setItem(SESSION_STORAGE_KEY, id);
+  sessions.unshift({ id, title: "New conversation" });
+  localStorage.setItem(SESSION_LIST_KEY, JSON.stringify(sessions.slice(0, 20)));
+  return id;
+}
+
+export function switchSession(id) {
+  localStorage.setItem(SESSION_STORAGE_KEY, id);
 }
 
 export async function clearHistory() {
@@ -167,24 +204,4 @@ export async function downloadSecurityEvaluationPdf(reportId) {
     throw new Error(data.detail || "The evaluation PDF is not available.");
   }
   return response.blob();
-}
-
-
-/*
- * Generate an LLM response using the local Ollama/Qwen service
- */
-export async function generateLLMResponse(prompt) {
-  return requestJson(
-    `${LLM_SERVICE_URL}/generate`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        message: prompt,
-      }),
-    },
-    "LLM service"
-  );
 }

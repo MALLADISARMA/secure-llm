@@ -10,7 +10,7 @@ tests/             Python test suite
 specs/             Software design documents required by project CI
 docs/              MkDocs documentation source
 .github/workflows/ GitHub Actions checks, scans, and Pages publication
-run.ps1            Windows launcher for the gateway and frontend
+run.ps1            One-command Docker Compose startup; use -Local for Windows-native gateway and frontend
 ```
 
 ## Run checks

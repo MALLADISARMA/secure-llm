@@ -10,6 +10,7 @@ import Dashboard from "./pages/DashBoard";
 import Analyzer from "./pages/Analyzer";
 import History from "./pages/History";
 import Evaluation from "./pages/Evaluation";
+import Chat from "./pages/Chat";
 
 export default function App() {
   return (
@@ -20,6 +21,8 @@ export default function App() {
         <Navbar />
 
         <Routes>
+
+          <Route path="/chat" element={<Chat />} />
 
           <Route
             path="/"

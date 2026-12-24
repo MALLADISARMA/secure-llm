@@ -22,7 +22,8 @@ features, API, local setup, and technology choices:
 - FastAPI gateway with prompt-injection, jailbreak, sensitive-information, system-prompt-leakage, toxicity, and malicious-intent detectors.
 - Risk scoring and policy decisions; a detected category at or above the configured confidence threshold blocks the prompt.
 - Optional Redis-backed, session-scoped analysis history.
-- Optional Docker-based generation service using Ollama and a locally hosted model.
+- Gateway-orchestrated local chat with input and response screening.
+- Session-scoped chat history with optional Redis.
 
 RAG document scanning, tool authorization, Kubernetes deployment, and other platform controls are future work, not implemented features. Security classifications are not a guarantee; evaluate the gateway against your own threat model before relying on it.
 
@@ -50,8 +51,9 @@ example, wording like “ignore previous instructions” can trigger the prompt
 injection check, and requests to reveal certain secrets can trigger the
 system-prompt-leakage check.
 
-If a prompt is allowed, the browser separately sends it to the optional LLM
-service, which uses Ollama and `qwen2.5:1.5b` by default to generate an answer.
+If a prompt is allowed, the gateway sends it to the optional LLM service, which
+uses Ollama and `qwen2.5:1.5b` by default. The gateway screens the generated
+answer before it reaches the browser. The browser does not call the LLM service.
 This is a different model from the security classifier. Trivy is used
 separately to scan files and dependencies for known vulnerabilities; it does
 not classify chat prompts.
@@ -80,14 +82,13 @@ flowchart TB
 
         Browser -->|"prompt + session ID"| Gateway
         Gateway --> Chat --> Analyzer --> Classifier --> Decision
-        Decision -->|"allowed or blocked analysis"| Browser
+        Decision -->|"allowed"| LLM --> Ollama
+        Ollama --> OutputScan["Response analyzer"] -->|"safe answer only"| Browser
+        Decision -->|"blocked"| Browser
         Chat --> History
         Browser -->|"GET or DELETE /history + session ID"| Gateway
         Gateway --> HistoryAPI --> History
         History --> Redis
-        Browser -->|"allowed prompts only; separate request"| LLM
-        LLM --> Ollama
-        Ollama -->|"generated response"| Browser
         Gateway --> ApiScan --> VulnService --> TrivyAPI
     end
 
@@ -132,89 +133,39 @@ docker version
 docker run --rm hello-world
 ```
 
-Verify Ollama and download the configured local model:
+Verify Ollama and the configured local model. If the model is absent, install
+it manually:
 
 ```powershell
 ollama --version
 ollama pull qwen2.5:1.5b
 ```
 
-The repository does not currently provide a single Docker Compose file for the gateway and frontend. The supported local setup runs the API gateway and Vite UI on Windows, while Docker runs Redis and the optional LLM service.
+## Run the Complete Application
 
-### Start the API and frontend
-
-Open PowerShell in the repository root (`secure-llm/`) and run:
+Start Docker Desktop and make sure Ollama is running with `qwen2.5:1.5b`
+available (`ollama list`). From the repository root, run this single command:
 
 ```powershell
 .\run.ps1
 ```
 
-On first run, the script creates `.venv`, installs the API requirements and frontend npm packages, then starts the FastAPI gateway at `http://localhost:8002` and the Vite frontend at `http://localhost:5173`. Press `Ctrl+C` or close that PowerShell window to stop both processes. It does not start Redis, Ollama, Docker, or the LLM container.
-
-## Run the Complete Local UI
-
-Use these steps from a fresh clone. Keep Docker Desktop running for the entire session.
-
-### 1. Start Redis
-
-Redis enables the History page. The security analyzer can run without it, but the full UI workflow uses this container:
+The script builds and starts the Compose containers in the background, then
+opens `http://localhost:5173/chat`. Use the same command on later runs; Docker
+reuses the built images unless source or image configuration has changed. Stop
+the application with:
 
 ```powershell
-docker rm -f securellm-redis 2>$null
-docker run -d --name securellm-redis --restart unless-stopped -p 6379:6379 redis:7-alpine
-docker ps --filter "name=securellm-redis"
-$env:REDIS_URL = "redis://localhost:6379/0"
+docker compose down
 ```
 
-### 2. Build and start the LLM image
-
-Build the repository image once from the repository root:
-
-```powershell
-docker build -t securellm-llm:local ./llm-service
-```
-
-Start the container in the background. `host.docker.internal` lets the container reach Ollama running on Windows:
-
-```powershell
-docker rm -f securellm-llm 2>$null
-docker run -d --name securellm-llm --restart unless-stopped `
-    -p 8001:8001 `
-    --add-host=host.docker.internal:host-gateway `
-    -e OLLAMA_URL=http://host.docker.internal:11434/api/generate `
-    -e OLLAMA_MODEL=qwen2.5:1.5b `
-    securellm-llm:local
-```
-
-Check the LLM service and container logs:
-
-```powershell
-Invoke-RestMethod http://localhost:8001/health
-docker logs --tail 50 securellm-llm
-```
-
-The health response should report `status: UP`. If generation fails, confirm that Ollama is running and that `ollama list` shows `qwen2.5:1.5b`.
-
-### 3. Start the API gateway and frontend
-
-From the repository root, set the Redis URL and start both local services:
-
-```powershell
-$env:REDIS_URL = "redis://localhost:6379/0"
-.\run.ps1
-```
-
-On first use, the launcher creates `.venv`, installs backend requirements, and runs `npm ci`. It starts the API at `http://localhost:8002` and the frontend at `http://localhost:5173`. Open this URL in a browser:
-
-```text
-http://localhost:5173
-```
-
-The Analyzer page sends prompts to the gateway. Allowed prompts are then sent to the Dockerized LLM service. The History page reads from Redis. Press `Ctrl+C` or close the launcher terminal to stop the API and frontend jobs.
+Ollama stays on the Windows host. The Compose LLM service reaches it through
+`host.docker.internal`; Compose does not download model weights or publish the
+LLM service port to the browser.
 
 ## Manual Local Development
 
-The launcher is intended for Windows PowerShell. If Docker or Ollama is unavailable, the gateway and analyzer UI still work, but history and generated responses are unavailable. To start the API manually from the repository root:
+To use the gateway/frontend launcher without Compose, run `.\run.ps1 -Local` from the repository root. It starts the gateway and Vite locally; Redis and the LLM service must be started separately. For manual gateway development:
 
 ```powershell
 python -m venv .venv
@@ -234,22 +185,22 @@ npm run dev
 
 ### Stop and Restart Docker Services
 
-The containers persist after closing the launcher. Stop them when finished:
+The Compose containers persist after closing the launcher. Stop them with:
 
 ```powershell
-docker stop securellm-llm securellm-redis
+docker compose down
 ```
 
 Restart them later without rebuilding the image:
 
 ```powershell
-docker start securellm-redis securellm-llm
+docker compose up -d
 ```
 
-To remove the containers while keeping the downloaded Redis image and local LLM image:
+To remove the containers while keeping their images:
 
 ```powershell
-docker rm -f securellm-llm securellm-redis
+docker compose down
 ```
 
 History is limited to 50 records per browser session and expires after seven days. If Redis is unavailable, analysis continues but history is unavailable.

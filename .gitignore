@@ -2,3 +2,4 @@ __pycache__/
 *.py[cod]
 logs/
 site/
+.securellm-compose-build.sha256

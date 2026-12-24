@@ -31,9 +31,6 @@ def test_readme_documents_supported_checks_and_project_entry_points():
         "python -m pytest -q tests",
         "npm run lint",
         "npm run build",
-        "docker build -t securellm-llm:local ./llm-service",
-        "docker run -d --name securellm-redis",
-        "docker run -d --name securellm-llm",
         "ollama pull qwen2.5:1.5b",
         "http://localhost:5173",
         "flowchart TB",
@@ -47,8 +44,9 @@ def test_readme_documents_supported_checks_and_project_entry_points():
         "CONTRIBUTING.md",
         "SECURITY.md",
         "Apache License 2.0",
-        "### Start the API and frontend",
-        "It does not start Redis, Ollama, Docker, or the LLM container.",
+        "## Run the Complete Application",
+        "docker compose down",
+        ".\\run.ps1 -Local",
     ):
         assert expected_text in readme
 

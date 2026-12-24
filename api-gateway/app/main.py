@@ -10,9 +10,11 @@ from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+import httpx
 
 from app.history import HistoryService
 from app.security.analyzer import analyze_prompt
+from app.security.response_analyzer import analyze_response
 from app.security.vulnerability.services import VulnerabilityService
 from evaluation.config import DEFAULT_DATASET_VERSION, REGISTERED_DATASETS
 from evaluation.reports import write_reports
@@ -47,6 +49,51 @@ active_evaluation_id: str | None = None
 
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=10_000)
+
+
+class SecureChatResponse(BaseModel):
+    status: str
+    conversation_id: str | None = None
+    user_message: str | None = None
+    assistant_response: str | None = None
+    input_security: dict | None = None
+    output_security: dict | None = None
+    model: str | None = None
+    stage: str | None = None
+    reason: str | None = None
+
+
+def call_llm(message: str) -> tuple[str, str]:
+    """Call the private local LLM service; Ollama is never browser reachable."""
+    url = os.getenv("LLM_SERVICE_URL", "http://localhost:8001")
+    timeout = float(os.getenv("LLM_REQUEST_TIMEOUT", "150"))
+    try:
+        response = httpx.post(f"{url.rstrip('/')}/generate", json={"message": message}, timeout=timeout)
+        if response.status_code >= 500:
+            raise HTTPException(status_code=503, detail="Local model generation failed. Check Ollama and the configured model.")
+        response.raise_for_status()
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise HTTPException(status_code=502, detail="Local model service returned an invalid response.") from error
+        if not isinstance(data, dict):
+            raise HTTPException(status_code=502, detail="Local model service returned an invalid response.")
+        answer = str(data.get("response", "")).strip()
+        model = str(data.get("model") or os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"))
+        if not answer:
+            raise HTTPException(status_code=502, detail="The local model returned an empty response.")
+        return answer, model
+    except httpx.TimeoutException as error:
+        raise HTTPException(status_code=504, detail="Local model generation timed out. Try again after the model loads.") from error
+    except httpx.HTTPStatusError as error:
+        if error.response.status_code == 404:
+            model = os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b")
+            detail = f"Configured Ollama model is missing. Run `ollama pull {model}` and retry."
+        else:
+            detail = "Local model generation failed. Check Ollama and the configured model."
+        raise HTTPException(status_code=503, detail=detail) from error
+    except httpx.RequestError as error:
+        raise HTTPException(status_code=503, detail="Local model service is unavailable. Start the LLM service and Ollama.") from error
 
 
 class VulnerabilityScanRequest(BaseModel):
@@ -192,6 +239,34 @@ def chat(
     )
 
     return response
+
+
+@app.post("/secure-chat", response_model=SecureChatResponse)
+def secure_chat(request: ChatRequest, x_session_id: str | None = Header(default=None)):
+    if not request.message.strip():
+        raise HTTPException(status_code=422, detail="message must not be blank")
+    session_id = get_session_id(x_session_id)
+    try:
+        input_security = analyze_prompt(request.message)
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Prompt security analysis is unavailable; request blocked.") from error
+    if not isinstance(input_security, dict):
+        return {"status": "blocked", "stage": "input", "reason": "Prompt security analysis is unavailable; request blocked.", "input_security": None, "output_security": None, "assistant_response": None}
+    if input_security.get("allowed") is not True or input_security.get("blocked") is True:
+        history_service.save_chat(session_id, request.message, None, "blocked", input_security, None, None)
+        return {"status": "blocked", "stage": "input", "reason": "Potentially unsafe content detected", "input_security": input_security, "output_security": None, "assistant_response": None}
+    answer, model = call_llm(request.message)
+    try:
+        output_security = analyze_response(answer)
+        if not isinstance(output_security, dict):
+            raise ValueError("Response analyzer returned an invalid result")
+    except Exception as error:
+        raise HTTPException(status_code=503, detail="Response security analysis is unavailable; generated response withheld.") from error
+    if output_security.get("allowed") is not True:
+        history_service.save_chat(session_id, request.message, None, "blocked", input_security, output_security, model)
+        return {"status": "blocked", "stage": "output", "reason": output_security.get("reason") or "Generated response failed security analysis", "input_security": input_security, "output_security": output_security, "assistant_response": None, "model": model}
+    history_service.save_chat(session_id, request.message, answer, "completed", input_security, output_security, model)
+    return {"status": "completed", "conversation_id": session_id, "user_message": request.message, "assistant_response": answer, "input_security": input_security, "output_security": output_security, "model": model}
 
 
 @app.get(

@@ -1,5 +1,15 @@
 # Security and limitations
 
+## Secure chat response screening
+
+The secure chat route screens generated responses before delivery and withholds
+responses when scanning fails. The output scanner uses narrowly scoped patterns
+for common credential assignments, token formats, email and government/card
+number patterns, explicit prompt dumps, and a small set of abusive or harmful
+phrases. It does not provide complete PII discovery, secret detection, toxicity
+moderation, or hallucination detection. A clean result is not a safety
+guarantee. Treat model output and Redis history as sensitive local data.
+
 SecureLLM is an evolving local project and should not be treated as a
 production security boundary. Model-based detection can produce false
 positives and false negatives. A threshold decision does not establish that a

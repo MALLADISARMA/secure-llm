@@ -125,6 +125,27 @@ class HistoryService:
         except RedisError:
             return None
 
+    def save_chat(self, session_id: str, prompt: str, response: Optional[str], status: str,
+                  input_security: dict, output_security: Optional[dict], model: Optional[str]) -> Optional[dict]:
+        """Save an orchestration record in the same bounded session history."""
+        try:
+            key = self.build_key(session_id)
+            record = {
+                "id": str(uuid.uuid4()), "session_id": session_id, "prompt": prompt,
+                "status": status, "analysis": input_security,
+                "overall_score": input_security.get("overall_score", 0.0),
+                "highest_risk": input_security.get("highest_risk"),
+                "assistant_response": response, "input_security": input_security,
+                "output_security": output_security, "model": model,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+            self.client.lpush(key, json.dumps(record))
+            self.client.ltrim(key, 0, MAX_HISTORY_RECORDS - 1)
+            self.client.expire(key, HISTORY_TTL_SECONDS)
+            return record
+        except RedisError:
+            return None
+
     def get(self, session_id: str) -> Optional[list[dict]]:
         """
         Return history in reverse chronological order.

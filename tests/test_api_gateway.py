@@ -1,4 +1,6 @@
 import pytest
+from fastapi import HTTPException
+import httpx
 
 from fastapi.testclient import TestClient
 
@@ -19,6 +21,93 @@ def test_health_endpoint():
         "status": "running",
         "version": "0.1.0",
     }
+
+
+def test_secure_chat_generates_and_scans(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: {"allowed": True, "blocked": False, "overall_score": 1, "results": []})
+    monkeypatch.setattr(main_module, "call_llm", lambda _: ("Kubernetes orchestrates containers.", "qwen2.5:1.5b"))
+    monkeypatch.setattr(main_module, "analyze_response", lambda _: {"allowed": True, "blocked": False, "overall_score": 2, "results": []})
+    monkeypatch.setattr(main_module.history_service, "save_chat", lambda *args: {})
+    response = client.post("/secure-chat", json={"message": "Explain Kubernetes"}, headers=SESSION_HEADERS)
+    assert response.status_code == 200
+    assert response.json()["assistant_response"] == "Kubernetes orchestrates containers."
+
+
+def test_secure_chat_blocks_before_llm(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: {"allowed": False, "blocked": True, "results": []})
+    called = []
+    monkeypatch.setattr(main_module, "call_llm", lambda _: called.append(True))
+    monkeypatch.setattr(main_module.history_service, "save_chat", lambda *args: {})
+    response = client.post("/secure-chat", json={"message": "unsafe"}, headers=SESSION_HEADERS)
+    assert response.json()["stage"] == "input"
+    assert not called
+
+
+def test_secure_chat_withholds_unsafe_output(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: {"allowed": True, "blocked": False, "results": []})
+    monkeypatch.setattr(main_module, "call_llm", lambda _: ("password: SuperSecret12345", "qwen2.5:1.5b"))
+    monkeypatch.setattr(main_module.history_service, "save_chat", lambda *args: {})
+    response = client.post("/secure-chat", json={"message": "hello"}, headers=SESSION_HEADERS)
+    assert response.json()["status"] == "blocked"
+    assert response.json()["assistant_response"] is None
+
+
+def test_secure_chat_scanner_failure_fails_closed(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: {"allowed": True, "blocked": False})
+    monkeypatch.setattr(main_module, "call_llm", lambda _: ("answer", "qwen2.5:1.5b"))
+    monkeypatch.setattr(main_module, "analyze_response", lambda _: (_ for _ in ()).throw(RuntimeError()))
+    response = client.post("/secure-chat", json={"message": "hello"}, headers=SESSION_HEADERS)
+    assert response.status_code == 503
+
+
+def test_secure_chat_handles_llm_unavailable(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: {"allowed": True, "blocked": False})
+    monkeypatch.setattr(main_module, "call_llm", lambda _: (_ for _ in ()).throw(HTTPException(status_code=503, detail="unavailable")))
+    response = client.post("/secure-chat", json={"message": "hello"}, headers=SESSION_HEADERS)
+    assert response.status_code == 503
+
+
+def test_call_llm_translates_timeout(monkeypatch):
+    monkeypatch.setattr(main_module.httpx, "post", lambda *args, **kwargs: (_ for _ in ()).throw(httpx.TimeoutException("private detail")))
+    with pytest.raises(HTTPException) as error:
+        main_module.call_llm("hello")
+    assert error.value.status_code == 504
+    assert "private detail" not in error.value.detail
+
+
+def test_call_llm_translates_missing_model(monkeypatch):
+    class MissingModel:
+        status_code = 404
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError("missing model", request=httpx.Request("POST", "http://local"), response=httpx.Response(404))
+
+    monkeypatch.setattr(main_module.httpx, "post", lambda *args, **kwargs: MissingModel())
+    with pytest.raises(HTTPException) as error:
+        main_module.call_llm("hello")
+    assert error.value.status_code == 503
+
+
+def test_call_llm_rejects_empty_response(monkeypatch):
+    class EmptyResponse:
+        status_code = 200
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return {"response": "  "}
+
+    monkeypatch.setattr(main_module.httpx, "post", lambda *args, **kwargs: EmptyResponse())
+    with pytest.raises(HTTPException) as error:
+        main_module.call_llm("hello")
+    assert error.value.status_code == 502
+
+
+def test_secure_chat_fails_closed_when_input_scanner_raises(monkeypatch):
+    monkeypatch.setattr(main_module, "analyze_prompt", lambda _: (_ for _ in ()).throw(RuntimeError()))
+    called = []
+    monkeypatch.setattr(main_module, "call_llm", lambda _: called.append(True))
+    response = client.post("/secure-chat", json={"message": "hello"}, headers=SESSION_HEADERS)
+    assert response.status_code == 503
+    assert called == []
 
 
 def test_chat_allows_cors_preflight():
